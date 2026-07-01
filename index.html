@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Maze Runner</title>
+<style>
+body { margin: 0; background: #111; color: #fff; font-family: Arial; text-align: center; padding: 20px; }
+h1 { color: #00ffcc; }
+canvas { border: 2px solid #00ffcc; background: #000; }
+.controls { margin: 15px 0; }
+button { background: #00ffcc; color: #000; border: none; padding: 8px 16px; cursor: pointer; font-weight: bold; border-radius: 4px; }
+button:hover { background: #00ddaa; }
+.stats { margin: 10px 0; color: #aaa; }
+</style>
+</head>
+<body>
+<h1>Maze Runner</h1>
+<div class="stats">
+  <span>Time: <strong id="time">0</strong>s</span>
+  <span>Moves: <strong id="moves">0</strong></span>
+  <span>Level: <strong id="level">1</strong></span>
+</div>
+<canvas id="c"></canvas>
+<div class="controls">
+  <button onclick="newMaze()">New Maze</button>
+  <button onclick="nextLevel()">Next Level</button>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let size = 15;
+let cellSize = 25;
+let maze = [];
+let player = {x:1,y:1};
+let end = {x:0,y:0};
+let moves = 0;
+let level = 1;
+let time = 0;
+let timerInt = null;
+let solved = false;
+
+function init() {
+  const maxSize = Math.min(window.innerWidth - 50, 500);
+  cellSize = Math.floor(maxSize / size);
+  canvas.width = size * cellSize;
+  canvas.height = size * cellSize;
+  generateMaze();
+  draw();
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(timerInt);
+  time = 0;
+  timerInt = setInterval(() => { if(!solved) { time++; document.getElementById('time').textContent = time; } }, 1000);
+}
+
+function generateMaze() {
+  maze = [];
+  for(let y=0;y<size;y++) {
+    maze[y]=[];
+    for(let x=0;x<size;x++) {
+      maze[y][x] = 1;
+    }
+  }
+  function carve(x,y) {
+    maze[y][x]=0;
+    const dirs = [[0,-2],[0,2],[-2,0],[2,0]];
+    dirs.sort(() => Math.random()-0.5);
+    for(let [dx,dy] of dirs) {
+      let nx=x+dx, ny=y+dy;
+      if(nx>0&&nx<size&&ny>0&&ny<size&&maze[ny][nx]===1) {
+        maze[y+dy/2][x+dx/2]=0;
+        carve(nx,ny);
+      }
+    }
+  }
+  carve(1,1);
+  player = {x:1,y:1};
+  end = {x:size-2,y:size-2};
+  maze[end.y][end.x]=0;
+  solved = false;
+  document.getElementById('moves').textContent = moves;
+  document.getElementById('level').textContent = level;
+}
+
+function draw() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(let y=0;y<size;y++) {
+    for(let x=0;x<size;x++) {
+      if(maze[y][x]===1) {
+        ctx.fillStyle = '#00ffcc';
+        ctx.fillRect(x*cellSize,y*cellSize,cellSize,cellSize);
+      }
+      if(x===end.x&&y===end.y) {
+        ctx.fillStyle = '#ffe66d';
+        ctx.fillRect(x*cellSize,y*cellSize,cellSize-2,cellSize-2);
+      }
+    }
+  }
+  ctx.fillStyle = '#ff6b6b';
+  ctx.fillRect(player.x*cellSize+4,player.y*cellSize+4,cellSize-8,cellSize-8);
+}
+
+document.addEventListener('keydown', e => {
+  if(solved) return;
+  let nx=player.x, ny=player.y;
+  if(e.key==='ArrowUp'||e.key==='w') ny--;
+  else if(e.key==='ArrowDown'||e.key==='s') ny++;
+  else if(e.key==='ArrowLeft'||e.key==='a') nx--;
+  else if(e.key==='ArrowRight'||e.key==='d') nx++;
+  else return;
+  if(nx>=0&&nx<size&&ny>=0&&ny<size&&maze[ny][nx]===0) {
+    player.x=nx; player.y=ny;
+    moves++;
+    document.getElementById('moves').textContent = moves;
+    draw();
+    if(player.x===end.x&&player.y===end.y) {
+      solved=true;
+      alert(`Solved in ${time}s with ${moves} moves!`);
+    }
+  }
+});
+
+function newMaze() { moves=0; init(); }
+function nextLevel() { level++; size=Math.min(size+2,35); newMaze(); }
+init();
+</script>
+</body>
+</html>
