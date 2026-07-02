@@ -2,129 +2,134 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Maze Runner</title>
+<title>Maze Runner v2</title>
 <style>
-body { margin: 0; background: #111; color: #fff; font-family: Arial; text-align: center; padding: 20px; }
-h1 { color: #00ffcc; }
-canvas { border: 2px solid #00ffcc; background: #000; }
-.controls { margin: 15px 0; }
-button { background: #00ffcc; color: #000; border: none; padding: 8px 16px; cursor: pointer; font-weight: bold; border-radius: 4px; }
+body { margin: 0; background: #0a0a0a; color: #fff; font-family: Arial; text-align: center; padding: 15px; }
+h1 { color: #00ffcc; margin: 0 0 8px; }
+#wrapper { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+canvas#c { border: 2px solid #00ffcc; background: #000; border-radius: 4px; }
+canvas#minimap { border: 1px solid #333; background: #000; border-radius: 4px; }
+.stats { display: flex; justify-content: center; gap: 20px; margin: 10px 0; flex-wrap: wrap; }
+.stat-pill { background: #111; border: 1px solid #333; padding: 8px 16px; border-radius: 20px; font-size: 14px; }
+.stat-pill strong { color: #00ffcc; }
+.controls { margin: 10px 0; }
+button { background: #00ffcc; color: #000; border: none; padding: 8px 16px; cursor: pointer; font-weight: bold; border-radius: 4px; margin: 4px; }
 button:hover { background: #00ddaa; }
-.stats { margin: 10px 0; color: #aaa; }
+select { background: #111; color: #fff; border: 1px solid #333; padding: 8px; border-radius: 4px; }
+#win { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; align-items: center; justify-content: center; }
+#win.show { display: flex; }
+.win-box { background: #111; border: 2px solid #00ffcc; padding: 30px; border-radius: 10px; text-align: center; max-width: 380px; }
+.win-box h2 { color: #00ffcc; margin-top: 0; }
+button.accent { background: #ffe66d; }
 </style>
 </head>
 <body>
-<h1>Maze Runner</h1>
+<h1>Maze Runner v2</h1>
 <div class="stats">
-  <span>Time: <strong id="time">0</strong>s</span>
-  <span>Moves: <strong id="moves">0</strong></span>
-  <span>Level: <strong id="level">1</strong></span>
+  <div class="stat-pill">Time: <strong id="time">00:00</strong></div>
+  <div class="stat-pill">Moves: <strong id="moves">0</strong></div>
+  <div class="stat-pill">Level: <strong id="level">1</strong></div>
+  <div class="stat-pill">Difficulty: <select id="diff" onchange="changeDiff()"><option value=15>Easy</option><option value=21 selected>Medium</option><option value=31>Hard</option></select></div>
 </div>
-<canvas id="c"></canvas>
+<div id="wrapper">
+  <canvas id="c"></canvas>
+  <canvas id="minimap"></canvas>
+</div>
 <div class="controls">
   <button onclick="newMaze()">New Maze</button>
   <button onclick="nextLevel()">Next Level</button>
+  <button onclick="showSolution()">?</button>
 </div>
+<div id="win"><div class="win-box"><h2>Solved!</h2><p id="winMsg"></p><button onclick="nextLevel(); document.getElementById('win').classList.remove('show')">Next Level</button></div></div>
 <script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-let size = 15;
-let cellSize = 25;
-let maze = [];
-let player = {x:1,y:1};
-let end = {x:0,y:0};
-let moves = 0;
-let level = 1;
-let time = 0;
-let timerInt = null;
-let solved = false;
+const canvas = document.getElementById('c'); const ctx = canvas.getContext('2d');
+const mini = document.getElementById('minimap'); const miniCtx = mini.getContext('2d');
+let size = 21; let cellSize = 22; let maze = []; let player = {x:1,y:1}; let end = {x:0,y:0};
+let moves = 0; let level = 1; let seconds = 0; let timerInt = null; let solved = false;
+let solution = []; let showingSolution = false;
+let particles = [];
+let animFrame = 0;
+
+function pad(n) { return n<10?'0'+n:n; }
+function formatTime() { return pad(Math.floor(seconds/60))+':'+pad(seconds%60); }
 
 function init() {
-  const maxSize = Math.min(window.innerWidth - 50, 500);
+  document.getElementById('time').textContent = formatTime();
+  const maxSize = Math.min(window.innerWidth - 150, 550);
   cellSize = Math.floor(maxSize / size);
-  canvas.width = size * cellSize;
-  canvas.height = size * cellSize;
-  generateMaze();
-  draw();
-  startTimer();
+  cellSize = Math.max(8, Math.min(28, cellSize));
+  canvas.width = size * cellSize; canvas.height = size * cellSize;
+  mini.width = size*4; mini.height = size*4;
+  generateMaze(); draw(); startTimer();
 }
 
-function startTimer() {
-  clearInterval(timerInt);
-  time = 0;
-  timerInt = setInterval(() => { if(!solved) { time++; document.getElementById('time').textContent = time; } }, 1000);
-}
+function startTimer() { clearInterval(timerInt); seconds = 0; timerInt = setInterval(() => { if(!solved) { seconds++; document.getElementById('time').textContent = formatTime(); } }, 1000); }
 
 function generateMaze() {
-  maze = [];
-  for(let y=0;y<size;y++) {
-    maze[y]=[];
-    for(let x=0;x<size;x++) {
-      maze[y][x] = 1;
-    }
-  }
+  maze = Array.from({length:size},()=>Array(size).fill(1));
   function carve(x,y) {
     maze[y][x]=0;
-    const dirs = [[0,-2],[0,2],[-2,0],[2,0]];
-    dirs.sort(() => Math.random()-0.5);
-    for(let [dx,dy] of dirs) {
-      let nx=x+dx, ny=y+dy;
-      if(nx>0&&nx<size&&ny>0&&ny<size&&maze[ny][nx]===1) {
-        maze[y+dy/2][x+dx/2]=0;
-        carve(nx,ny);
-      }
-    }
+    const dirs = [[0,-2],[0,2],[-2,0],[2,0]].sort(()=>Math.random()-0.5);
+    for(let [dx,dy] of dirs) { let nx=x+dx,ny=y+dy; if(nx>0&&nx<size&&ny>0&&ny<size&&maze[ny][nx]===1) { maze[y+dy/2][x+dx/2]=0; carve(nx,ny); } }
   }
   carve(1,1);
-  player = {x:1,y:1};
-  end = {x:size-2,y:size-2};
-  maze[end.y][end.x]=0;
-  solved = false;
-  document.getElementById('moves').textContent = moves;
-  document.getElementById('level').textContent = level;
+  player = {x:1,y:1}; end = {x:size-2,y:size-2};
+  if(maze[end.y][end.x]===1) { maze[size-2][size-3]=0; maze[size-3][size-2]=0; maze[end.y][end.x]=0; }
+  solved = false; showingSolution = false; solution = []; particles = [];
+  document.getElementById('moves').textContent = moves; document.getElementById('level').textContent = level;
+}
+
+function solveMaze() {
+  let visited = Array.from({length:size},()=>Array(size).fill(false));
+  let q = [{x:1,y:1,path:[]}]; visited[1][1]=true;
+  while(q.length) {
+    let {x,y,path} = q.shift();
+    if(x===end.x && y===end.y) { solution = path; return; }
+    for(let [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+      let nx=x+dx,ny=y+dy;
+      if(nx>=0&&nx<size&&ny>=0&&ny<size&&!visited[ny][nx]&&maze[ny][nx]===0) { visited[ny][nx]=true; q.push({x:nx,y:ny,path:[...path,[nx,ny]]}); }
+    }
+  }
 }
 
 function draw() {
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  for(let y=0;y<size;y++) {
-    for(let x=0;x<size;x++) {
-      if(maze[y][x]===1) {
-        ctx.fillStyle = '#00ffcc';
-        ctx.fillRect(x*cellSize,y*cellSize,cellSize,cellSize);
-      }
-      if(x===end.x&&y===end.y) {
-        ctx.fillStyle = '#ffe66d';
-        ctx.fillRect(x*cellSize,y*cellSize,cellSize-2,cellSize-2);
-      }
-    }
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+    if(maze[y][x]===1) { ctx.fillStyle='#003333'; ctx.fillRect(x*cellSize,y*cellSize,cellSize,cellSize); ctx.strokeStyle='#00ffcc'; ctx.lineWidth=1; ctx.strokeRect(x*cellSize,y*cellSize,cellSize,cellSize); }
   }
-  ctx.fillStyle = '#ff6b6b';
-  ctx.fillRect(player.x*cellSize+4,player.y*cellSize+4,cellSize-8,cellSize-8);
+  ctx.fillStyle='#ffe66d'; ctx.fillRect(end.x*cellSize,end.y*cellSize,cellSize-2,cellSize-2);
+  if(showingSolution && solution.length) {
+    ctx.fillStyle='rgba(255,230,109,0.15)';
+    solution.forEach(([sx,sy]) => ctx.fillRect(sx*cellSize,sy*cellSize,cellSize,cellSize));
+  }
+  ctx.fillStyle='#ff6b6b';
+  ctx.beginPath(); ctx.arc(player.x*cellSize+cellSize/2,player.y*cellSize+cellSize/2,cellSize*0.35,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.3)';
+  ctx.beginPath(); ctx.arc(player.x*cellSize+cellSize/2-cellSize*0.1,player.y*cellSize+cellSize/2-cellSize*0.15,cellSize*0.12,0,Math.PI*2); ctx.fill();
+  particles.forEach((p,i) => { p.life-=0.02; p.y+=p.vy; ctx.fillStyle=`rgba(0,255,200,${p.life})`; ctx.fillRect(p.x*cellSize+cellSize/2,p.y*cellSize+cellSize/2,3,3); if(p.life<=0) particles.splice(i,1); });
+  miniCtx.fillStyle='#000'; miniCtx.fillRect(0,0,mini.width,mini.height);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++) { if(maze[y][x]===1) miniCtx.fillStyle='#003333'; else miniCtx.fillStyle='#0a0a0a'; miniCtx.fillRect(x*4,y*4,4,4); }
+  miniCtx.fillStyle='#ffe66d'; miniCtx.fillRect(end.x*4,end.y*4,4,4);
+  miniCtx.fillStyle='#ff6b6b'; miniCtx.fillRect(player.x*4,player.y*4,4,4);
 }
 
 document.addEventListener('keydown', e => {
   if(solved) return;
-  let nx=player.x, ny=player.y;
+  let nx=player.x,ny=player.y;
   if(e.key==='ArrowUp'||e.key==='w') ny--;
   else if(e.key==='ArrowDown'||e.key==='s') ny++;
   else if(e.key==='ArrowLeft'||e.key==='a') nx--;
   else if(e.key==='ArrowRight'||e.key==='d') nx++;
   else return;
-  if(nx>=0&&nx<size&&ny>=0&&ny<size&&maze[ny][nx]===0) {
-    player.x=nx; player.y=ny;
-    moves++;
-    document.getElementById('moves').textContent = moves;
-    draw();
-    if(player.x===end.x&&player.y===end.y) {
-      solved=true;
-      alert(`Solved in ${time}s with ${moves} moves!`);
-    }
-  }
+  if(nx>=0&&nx<size&&ny>=0&&ny<size&&maze[ny][nx]===0) { player.x=nx; player.y=ny; moves++; document.getElementById('moves').textContent=moves; draw(); checkWin(); }
 });
 
-function newMaze() { moves=0; init(); }
-function nextLevel() { level++; size=Math.min(size+2,35); newMaze(); }
+function checkWin() { if(player.x===end.x&&player.y===end.y) { solved=true; clearInterval(timerInt); for(let i=0;i<30;i++) particles.push({x:player.x,y:player.y,vy:(Math.random()-0.5)*2,life:1}); document.getElementById('winMsg').innerHTML=`Finished level ${level} in <strong>${formatTime()}</strong> with <strong>${moves}</strong> moves.`; setTimeout(()=>document.getElementById('win').classList.add('show'),600); } }
+
+function newMaze() { moves=0; seconds=0; init(); }
+function nextLevel() { level++; size=Math.min(size+2,41); moves=0; seconds=0; document.getElementById('win').classList.remove('show'); init(); }
+function changeDiff() { size=parseInt(document.getElementById('diff').value); level=1; moves=0; seconds=0; document.getElementById('win').classList.remove('show'); init(); }
+function showSolution() { if(!solution.length) solveMaze(); showingSolution=!showingSolution; draw(); }
 init();
 </script>
 </body>
